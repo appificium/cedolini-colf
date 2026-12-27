@@ -38,6 +38,7 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
     headers: { 'content-type': 'application/json' },
     ...init,
   });
+  if (res.status === 204) return undefined as T;
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error ?? `Errore ${res.status}`);
   return data as T;
@@ -45,13 +46,22 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
 
 const post = <T,>(url: string, body: unknown) =>
   request<T>(url, { method: 'POST', body: JSON.stringify(body) });
+const patch = <T,>(url: string, body: unknown) =>
+  request<T>(url, { method: 'PATCH', body: JSON.stringify(body) });
+const del = (url: string) => request<void>(url, { method: 'DELETE' });
 
 export const api = {
   employers: () => request<Employer[]>('/api/employers'),
   createEmployer: (name: string, taxCode?: string) => post<Employer>('/api/employers', { name, taxCode }),
+  updateEmployer: (id: string, name: string, taxCode?: string | null) =>
+    patch<Employer>(`/api/employers/${id}`, { name, taxCode }),
+  deleteEmployer: (id: string) => del(`/api/employers/${id}`),
   workers: () => request<Worker[]>('/api/workers'),
   createWorker: (employerId: string, name: string, taxCode?: string) =>
     post<Worker>('/api/workers', { employerId, name, taxCode }),
+  updateWorker: (id: string, employerId: string, name: string, taxCode?: string | null) =>
+    patch<Worker>(`/api/workers/${id}`, { employerId, name, taxCode }),
+  deleteWorker: (id: string) => del(`/api/workers/${id}`),
   contracts: (workerId: string) => request<Contract[]>(`/api/workers/${workerId}/contracts`),
   createContract: (workerId: string, body: Record<string, unknown>) =>
     post<Contract>(`/api/workers/${workerId}/contracts`, body),

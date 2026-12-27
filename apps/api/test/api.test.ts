@@ -163,3 +163,38 @@ test('validazione: input negativi e normativa mancante', async () => {
   });
   assert.equal(future.statusCode, 422);
 });
+
+test('gestione anagrafiche: modifica, eliminazione protetta, export JSON', async () => {
+  const { app } = await setup();
+  const { employer, worker } = await seedWorker(app);
+
+  const renamed = await app.inject({
+    method: 'PATCH', url: `/api/employers/${employer.id}`,
+    payload: { name: 'Famiglia Test 2', taxCode: 'TSTFML80A01H501Z' },
+  });
+  assert.equal(renamed.statusCode, 200, renamed.body);
+  assert.equal(renamed.json().name, 'Famiglia Test 2');
+
+  const updatedWorker = await app.inject({
+    method: 'PATCH', url: `/api/workers/${worker.id}`,
+    payload: { employerId: employer.id, name: 'Maria Bianchi', taxCode: null },
+  });
+  assert.equal(updatedWorker.statusCode, 200, updatedWorker.body);
+  assert.equal(updatedWorker.json().name, 'Maria Bianchi');
+
+  const blockedEmployer = await app.inject({ method: 'DELETE', url: `/api/employers/${employer.id}` });
+  assert.equal(blockedEmployer.statusCode, 409);
+
+  const exported = await app.inject({ method: 'GET', url: '/api/export' });
+  assert.equal(exported.statusCode, 200, exported.body);
+  assert.match(exported.headers['content-disposition'] as string, /cedolini-backup-.*\.json/);
+  const backup = exported.json();
+  assert.equal(backup.employers[0].name, 'Famiglia Test 2');
+  assert.equal(backup.workers[0].name, 'Maria Bianchi');
+  assert.equal(backup.contracts.length, 1);
+
+  const deletedWorker = await app.inject({ method: 'DELETE', url: `/api/workers/${worker.id}` });
+  assert.equal(deletedWorker.statusCode, 204);
+  const deletedEmployer = await app.inject({ method: 'DELETE', url: `/api/employers/${employer.id}` });
+  assert.equal(deletedEmployer.statusCode, 204);
+});

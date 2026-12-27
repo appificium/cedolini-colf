@@ -224,6 +224,33 @@ export function buildApp(db: Queryable, options: { staticDir?: string } = {}): F
     return reply.status(201).send(rows[0]);
   });
 
+  app.patch('/api/employers/:id', async (req) => {
+    const { id } = req.params as { id: string };
+    const body = parse(
+      z.object({ name: z.string().trim().min(1), taxCode: z.string().trim().nullable().optional() }),
+      req.body,
+    );
+    const { rows } = await db.query(
+      'UPDATE employers SET name = $2, tax_code = $3 WHERE id = $1 RETURNING *',
+      [id, body.name, body.taxCode || null],
+    );
+    if (!rows[0]) throw notFound('Datore');
+    return rows[0];
+  });
+
+  app.delete('/api/employers/:id', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const { rows: linked } = await db.query('SELECT count(*)::int AS n FROM workers WHERE employer_id = $1', [id]);
+    if (linked[0].n > 0) {
+      const err = new Error('Impossibile eliminare: ci sono lavoratrici collegate a questo datore.');
+      (err as any).statusCode = 409;
+      throw err;
+    }
+    const { rows } = await db.query('DELETE FROM employers WHERE id = $1 RETURNING id', [id]);
+    if (!rows[0]) throw notFound('Datore');
+    return reply.status(204).send();
+  });
+
   app.get('/api/workers', async () => (await db.query('SELECT * FROM workers ORDER BY created_at')).rows);
   app.post('/api/workers', async (req, reply) => {
     const body = parse(
@@ -235,6 +262,56 @@ export function buildApp(db: Queryable, options: { staticDir?: string } = {}): F
       [body.employerId, body.name, body.taxCode ?? null],
     );
     return reply.status(201).send(rows[0]);
+  });
+
+  app.patch('/api/workers/:id', async (req) => {
+    const { id } = req.params as { id: string };
+    const body = parse(
+      z.object({
+        employerId: z.string().uuid(),
+        name: z.string().trim().min(1),
+        taxCode: z.string().trim().nullable().optional(),
+      }),
+      req.body,
+    );
+    const { rows } = await db.query(
+      'UPDATE workers SET employer_id = $2, name = $3, tax_code = $4 WHERE id = $1 RETURNING *',
+      [id, body.employerId, body.name, body.taxCode || null],
+    );
+    if (!rows[0]) throw notFound('Lavoratrice');
+    return rows[0];
+  });
+
+  app.delete('/api/workers/:id', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const { rows: linked } = await db.query(
+      'SELECT count(*)::int AS n FROM payroll_periods WHERE worker_id = $1', [id],
+    );
+    if (linked[0].n > 0) {
+      const err = new Error('Impossibile eliminare: ci sono cedolini registrati per questa lavoratrice.');
+      (err as any).statusCode = 409;
+      throw err;
+    }
+    await db.query('DELETE FROM contracts WHERE worker_id = $1', [id]);
+    const { rows } = await db.query('DELETE FROM workers WHERE id = $1 RETURNING id', [id]);
+    if (!rows[0]) throw notFound('Lavoratrice');
+    return reply.status(204).send();
+  });
+
+  /** Export JSON completo: backup leggibile di tutti i dati. */
+  app.get('/api/export', async (_req, reply) => {
+    const tables = ['employers', 'workers', 'contracts', 'payroll_periods', 'payroll_lines', 'signatures', 'payments', 'normative_years'];
+    const data: Record<string, unknown> = {
+      app: 'cedolini-colf', version: 1, exportedAt: new Date().toISOString(),
+    };
+    for (const table of tables) {
+      data[table] = (await db.query(`SELECT * FROM ${table}`)).rows;
+    }
+    const filename = `cedolini-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    return reply
+      .header('content-type', 'application/json; charset=utf-8')
+      .header('content-disposition', `attachment; filename="${filename}"`)
+      .send(JSON.stringify(data, null, 2));
   });
 
   app.post('/api/workers/:id/contracts', async (req, reply) => {

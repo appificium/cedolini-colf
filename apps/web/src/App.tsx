@@ -91,7 +91,7 @@ export default function App() {
       {notice && <p className="notice no-print">{notice}</p>}
 
       <Setup
-        employers={employers} worker={worker} contract={contract}
+        employers={employers} workers={workers} worker={worker} contract={contract}
         onDone={() => run(async () => { await reload(); setNotice('Salvato.'); })}
         run={run}
       />
@@ -129,7 +129,7 @@ export default function App() {
 
           <section className="card no-print">
             <h2>2. Storico e saldi</h2>
-            <table>
+            <div className="table-wrap"><table>
               <thead><tr><th>Mese</th><th>Stato</th><th>Lordo</th><th>Netto</th><th>Contributi</th><th></th></tr></thead>
               <tbody>
                 {periods.map((p) => (
@@ -143,7 +143,7 @@ export default function App() {
                 ))}
                 {!periods.length && <tr><td colSpan={6}>Nessun cedolino ancora.</td></tr>}
               </tbody>
-            </table>
+            </table></div>
             <div className="actions">
               <label>Trimestre contributi (MAV)
                 <input type="number" value={quarter.year} style={{ width: 80 }}
@@ -183,8 +183,12 @@ export default function App() {
       )}
 
       <section className="card no-print">
-        <h2>Import backup app HTML</h2>
-        <p>Carica il JSON esportato dalla vecchia app: prima vedi il confronto dei ricalcoli, poi confermi.</p>
+        <h2>Backup e import</h2>
+        <p>Scarica un backup JSON completo (datori, lavoratrici, contratti, cedolini, firme e pagamenti)
+          oppure carica il JSON esportato dalla vecchia app HTML: prima vedi il confronto dei ricalcoli, poi confermi.</p>
+        <div className="actions">
+          <a className="button-link primary" href="/api/export" download>Esporta backup JSON</a>
+        </div>
         <input type="file" accept=".json,application/json" onChange={(e) => {
           const file = e.target.files?.[0];
           if (!file) return;
@@ -196,7 +200,7 @@ export default function App() {
         }} />
         {importReport && (
           <>
-            <table>
+            <div className="table-wrap"><table>
               <thead><tr><th>Lavoratrice</th><th>Mese</th><th>Netto ricalcolato</th><th>Diff. netto</th><th>Diff. contributi</th></tr></thead>
               <tbody>
                 {importReport.rows.map((r: any, i: number) => (
@@ -208,7 +212,7 @@ export default function App() {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></div>
             <p>Firme presenti nel backup: {importReport.signaturesPresent}</p>
             <button className="primary" onClick={() => run(async () => {
               const res = await api.importLegacy(importBackup);
@@ -268,7 +272,7 @@ function Slip(props: {
         {contract && <>Livello {contract.livello} · paga oraria {eur(contract.hourly_wage_cents)} ·
           {' '}{contract.weekly_hours} h/settimana · {contract.tipo_contratto}</>}
       </p>
-      <table>
+      <div className="table-wrap"><table>
         <thead><tr><th>Voce</th><th>Ore</th><th>Competenze</th><th>Trattenute</th></tr></thead>
         <tbody>
           {r.lines.filter((l) => l.amountCents !== 0).map((l) => (
@@ -281,7 +285,7 @@ function Slip(props: {
           ))}
           <tr className="total"><td>Netto corrisposto</td><td></td><td colSpan={2}>{eur(r.netCents)}</td></tr>
         </tbody>
-      </table>
+      </table></div>
       <div className="summary">
         <span>Ferie maturate {r.vacation.accruedHours.toFixed(2)} h · godute {r.vacation.takenHours} h ·
           saldo <strong>{r.vacation.balanceHours.toFixed(2)} h</strong></span>
@@ -359,13 +363,16 @@ function SignaturePad(props: {
 }
 
 function Setup(props: {
-  employers: Employer[]; worker?: Worker; contract?: Contract;
+  employers: Employer[]; workers: Worker[]; worker?: Worker; contract?: Contract;
   onDone: () => void; run: (fn: () => Promise<void>) => Promise<void>;
 }) {
   const [employerName, setEmployerName] = useState('');
+  const [employerCf, setEmployerCf] = useState('');
   const [workerName, setWorkerName] = useState('');
   const [workerCf, setWorkerCf] = useState('');
   const [employerId, setEmployerId] = useState('');
+  const [editEmployer, setEditEmployer] = useState<Record<string, { name: string; taxCode: string }>>({});
+  const [editWorker, setEditWorker] = useState<Record<string, { employerId: string; name: string; taxCode: string }>>({});
   const [form, setForm] = useState({
     effectiveFrom: new Date().toISOString().slice(0, 10),
     startDate: new Date().toISOString().slice(0, 10),
@@ -382,24 +389,88 @@ function Setup(props: {
           {' '}{eur(props.contract.hourly_wage_cents)}/h, {props.contract.weekly_hours} h/sett.,
           {' '}{props.contract.tipo_contratto}, tredicesima {props.contract.tredicesima}.</p>
       )}
-      <div className="grid">
+
+      <h3>Datori di lavoro</h3>
+      {props.employers.map((e) => {
+        const draft = editEmployer[e.id] ?? { name: e.name, taxCode: e.tax_code ?? '' };
+        const setDraft = (patch: Partial<typeof draft>) =>
+          setEditEmployer({ ...editEmployer, [e.id]: { ...draft, ...patch } });
+        return (
+          <div className="grid manage-row" key={e.id}>
+            <label>Nome<input value={draft.name} onChange={(ev) => setDraft({ name: ev.target.value })} /></label>
+            <label>Codice fiscale<input value={draft.taxCode} onChange={(ev) => setDraft({ taxCode: ev.target.value })} /></label>
+            <div className="actions inline-actions">
+              <button disabled={!draft.name.trim()} onClick={() => props.run(async () => {
+                await api.updateEmployer(e.id, draft.name.trim(), draft.taxCode.trim() || null);
+                props.onDone();
+              })}>Salva</button>
+              <button className="danger" onClick={() => {
+                if (window.confirm(`Eliminare il datore ${e.name}?`)) {
+                  props.run(async () => { await api.deleteEmployer(e.id); props.onDone(); });
+                }
+              }}>Elimina</button>
+            </div>
+          </div>
+        );
+      })}
+      <div className="grid manage-row">
         <label>Nuovo datore<input value={employerName} onChange={(e) => setEmployerName(e.target.value)} /></label>
-        <button onClick={() => props.run(async () => { await api.createEmployer(employerName); props.onDone(); })}>
-          Aggiungi datore
-        </button>
+        <label>Codice fiscale<input value={employerCf} onChange={(e) => setEmployerCf(e.target.value)} /></label>
+        <div className="actions inline-actions">
+          <button disabled={!employerName.trim()} onClick={() => props.run(async () => {
+            await api.createEmployer(employerName.trim(), employerCf.trim() || undefined);
+            setEmployerName(''); setEmployerCf('');
+            props.onDone();
+          })}>Aggiungi datore</button>
+        </div>
+      </div>
+
+      <h3>Lavoratrici</h3>
+      {props.workers.map((w) => {
+        const draft = editWorker[w.id] ?? { employerId: w.employer_id, name: w.name, taxCode: w.tax_code ?? '' };
+        const setDraft = (patch: Partial<typeof draft>) =>
+          setEditWorker({ ...editWorker, [w.id]: { ...draft, ...patch } });
+        return (
+          <div className="grid manage-row" key={w.id}>
+            <label>Nome<input value={draft.name} onChange={(ev) => setDraft({ name: ev.target.value })} /></label>
+            <label>Codice fiscale<input value={draft.taxCode} onChange={(ev) => setDraft({ taxCode: ev.target.value })} /></label>
+            <label>Datore
+              <select value={draft.employerId} onChange={(ev) => setDraft({ employerId: ev.target.value })}>
+                {props.employers.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
+              </select>
+            </label>
+            <div className="actions inline-actions">
+              <button disabled={!draft.name.trim()} onClick={() => props.run(async () => {
+                await api.updateWorker(w.id, draft.employerId, draft.name.trim(), draft.taxCode.trim() || null);
+                props.onDone();
+              })}>Salva</button>
+              <button className="danger" onClick={() => {
+                if (window.confirm(`Eliminare la lavoratrice ${w.name}?`)) {
+                  props.run(async () => { await api.deleteWorker(w.id); props.onDone(); });
+                }
+              }}>Elimina</button>
+            </div>
+          </div>
+        );
+      })}
+      <div className="grid manage-row">
+        <label>Nuova lavoratrice<input value={workerName} onChange={(e) => setWorkerName(e.target.value)} /></label>
+        <label>Codice fiscale<input value={workerCf} onChange={(e) => setWorkerCf(e.target.value)} /></label>
         <label>Datore
           <select value={employerId} onChange={(e) => setEmployerId(e.target.value)}>
             <option value="">— scegli —</option>
             {props.employers.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
           </select>
         </label>
-        <label>Nuova lavoratrice<input value={workerName} onChange={(e) => setWorkerName(e.target.value)} /></label>
-        <label>Codice fiscale<input value={workerCf} onChange={(e) => setWorkerCf(e.target.value)} /></label>
-        <button disabled={!employerId || !workerName} onClick={() => props.run(async () => {
-          await api.createWorker(employerId, workerName, workerCf || undefined);
-          props.onDone();
-        })}>Aggiungi lavoratrice</button>
+        <div className="actions inline-actions">
+          <button disabled={!employerId || !workerName.trim()} onClick={() => props.run(async () => {
+            await api.createWorker(employerId, workerName.trim(), workerCf.trim() || undefined);
+            setWorkerName(''); setWorkerCf('');
+            props.onDone();
+          })}>Aggiungi lavoratrice</button>
+        </div>
       </div>
+
       {props.worker && (
         <>
           <h3>Nuovi termini contrattuali per {props.worker.name}</h3>
@@ -436,15 +507,17 @@ function Setup(props: {
               </select>
             </label>
           </div>
-          <button className="primary" onClick={() => props.run(async () => {
-            await api.createContract(props.worker!.id, {
-              effectiveFrom: form.effectiveFrom, startDate: form.startDate,
-              livello: form.livello, hourlyWageCents: Math.round(form.wageEuros * 100),
-              weeklyHours: form.weeklyHours, tipoContratto: form.tipoContratto,
-              cuaf: form.cuaf, tredicesima: form.tredicesima,
-            });
-            props.onDone();
-          })}>Salva termini contrattuali</button>
+          <div className="actions">
+            <button className="primary" onClick={() => props.run(async () => {
+              await api.createContract(props.worker!.id, {
+                effectiveFrom: form.effectiveFrom, startDate: form.startDate,
+                livello: form.livello, hourlyWageCents: Math.round(form.wageEuros * 100),
+                weeklyHours: form.weeklyHours, tipoContratto: form.tipoContratto,
+                cuaf: form.cuaf, tredicesima: form.tredicesima,
+              });
+              props.onDone();
+            })}>Salva termini contrattuali</button>
+          </div>
         </>
       )}
     </details>
