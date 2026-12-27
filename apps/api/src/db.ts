@@ -47,11 +47,11 @@ export async function migrate(pool: Queryable, migrationsDir: string): Promise<s
   }
 }
 
-/** Inserisce la normativa 2026 se assente (da riverificare sulla circolare INPS). */
+/** Inserisce/aggiorna la normativa 2026 riverificata: l'upsert fa arrivare le correzioni anche sui DB già avviati. */
 export async function seedNormative2026(db: Queryable): Promise<void> {
   await db.query(
     `INSERT INTO normative_years (year, source, payload) VALUES ($1, $2, $3)
-     ON CONFLICT (year) DO NOTHING`,
+     ON CONFLICT (year) DO UPDATE SET source = EXCLUDED.source, payload = EXCLUDED.payload`,
     [NORMATIVE_2026.year, NORMATIVE_2026.source, JSON.stringify(NORMATIVE_2026)],
   );
 }

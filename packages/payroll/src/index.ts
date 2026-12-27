@@ -47,42 +47,46 @@ export interface NormativeYear {
   tfrDivisor: number;
 }
 
-/** Tabelle 2026 come codificate nell'app HTML originale. Da riverificare sulla circolare INPS prima dell'uso reale. */
+/** Tabelle 2026 riverificate il 27/12/2026 su fonti ufficiali:
+ * minimi orari non conviventi: Ministero del Lavoro, tabella minimi retributivi
+ * decorrenza 1/1/2026 (Commissione nazionale 11/2/2026);
+ * contributi INPS: Circolare n. 9 del 3/2/2026;
+ * Cas.Sa.Colf: art. 54 CCNL (0,06 €/h, codice F2). */
 export const NORMATIVE_2026: NormativeYear = {
   year: 2026,
-  source: 'App HTML v4.1 di Dario (minimi CCNL 2026, aliquote INPS citate come Circolare n. 9/2026, Cas.Sa.Colf F2) — da riverificare',
-  minimiCentsPerHour: { A: 548, AS: 645, B: 701, BS: 759, C: 815, CS: 873, D: 950, DS: 1007 },
+  source: 'Minimi: Ministero del Lavoro, tabella 1/1/2026 (Commissione nazionale 11/2/2026); INPS: Circolare n. 9 del 3/2/2026; Cas.Sa.Colf: art. 54 CCNL, codice F2 — riverificato 27/12/2026',
+  minimiCentsPerHour: { A: 651, AS: 676, B: 701, BS: 745, C: 786, CS: 830, D: 957, DS: 997 },
   inpsBracketsUpTo24h: [
     {
       maxEffectiveWageCents: 961,
       employeeCentsPerHour: 43,
       totalCentsPerHour: {
-        indeterminato: { con_cuaf: 170, senza_cuaf: 169 },
-        determinato: { con_cuaf: 182, senza_cuaf: 181 },
+        indeterminato: { con_cuaf: 170, senza_cuaf: 171 },
+        determinato: { con_cuaf: 182, senza_cuaf: 183 },
       },
     },
     {
       maxEffectiveWageCents: 1170,
       employeeCentsPerHour: 48,
       totalCentsPerHour: {
-        indeterminato: { con_cuaf: 192, senza_cuaf: 191 },
-        determinato: { con_cuaf: 205, senza_cuaf: 204 },
+        indeterminato: { con_cuaf: 192, senza_cuaf: 193 },
+        determinato: { con_cuaf: 205, senza_cuaf: 206 },
       },
     },
     {
       maxEffectiveWageCents: null,
       employeeCentsPerHour: 59,
       totalCentsPerHour: {
-        indeterminato: { con_cuaf: 234, senza_cuaf: 233 },
-        determinato: { con_cuaf: 251, senza_cuaf: 250 },
+        indeterminato: { con_cuaf: 234, senza_cuaf: 235 },
+        determinato: { con_cuaf: 250, senza_cuaf: 251 },
       },
     },
   ],
   inpsFrom25h: {
     employeeCentsPerHour: 31,
     totalCentsPerHour: {
-      indeterminato: { con_cuaf: 124, senza_cuaf: 123 },
-      determinato: { con_cuaf: 133, senza_cuaf: 132 },
+      indeterminato: { con_cuaf: 124, senza_cuaf: 125 },
+      determinato: { con_cuaf: 132, senza_cuaf: 133 },
     },
   },
   cassaColfCentsPerHour: { employee: 2, employer: 4 },

@@ -57,9 +57,12 @@ test('fasce INPS: soglie retribuzione effettiva e 25 ore settimanali', () => {
   const full = inpsRates({ ...terms, weeklyHours: 25, hourlyWageCents: 1200 }, NORMATIVE_2026);
   assert.equal(full.employeeCentsPerHour, 31);
   assert.equal(full.totalCentsPerHour, 124);
-  // Determinato + esenzione CUAF
+  // Determinato + senza CUAF: 1 centesimo in più che con CUAF (Circ. INPS 9/2026)
   const det = inpsRates({ ...terms, tipoContratto: 'determinato', cuaf: 'senza_cuaf' }, NORMATIVE_2026);
-  assert.equal(det.totalCentsPerHour, 181);
+  assert.equal(det.totalCentsPerHour, 183);
+  // Minimi orari non conviventi 2026 (Ministero del Lavoro, tabella 1/1/2026)
+  assert.deepEqual(NORMATIVE_2026.minimiCentsPerHour,
+    { A: 651, AS: 676, B: 701, BS: 745, C: 786, CS: 830, D: 957, DS: 997 });
 });
 
 test('festività lavorate +60%, malattia 50%/100%, acconti', () => {

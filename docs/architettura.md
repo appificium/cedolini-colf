@@ -26,9 +26,18 @@ in attesa di approvazione esplicita; eventuale pubblicazione open source in segu
 4. Riepilogo trimestrale MAV INPS, pagamenti, riepilogo annuale per CU
 5. Deploy VPS (compose + Caddy basic auth) e backup automatico
 
-## Da verificare prima dell'uso reale
+## Tabelle 2026 riverificate (27/12/2026)
 
-- Tabelle 2026 (minimi, aliquote INPS, Cas.Sa.Colf) contro circolare INPS
-  e CCNL vigenti: nel codice sono quelle dell'app HTML originale.
+- Minimi orari non conviventi: Ministero del Lavoro, tabella minimi
+  retributivi decorrenza 1/1/2026 (Commissione nazionale 11/2/2026):
+  A 6,51 · AS 6,76 · B 7,01 · BS 7,45 · C 7,86 · CS 8,30 · D 9,57 · DS 9,97.
+- Contributi INPS: Circolare n. 9 del 3/2/2026. Senza quota CUAF il totale
+  orario è 1 centesimo in più rispetto a con CUAF (l'esenzione riguarda solo
+  coniugi/parenti entro 3° grado conviventi); determinato con contributo
+  addizionale 1,40% incluso nelle tabelle.
+- Cas.Sa.Colf: 0,06 €/h (0,04 datore + 0,02 lavoratore), art. 54 CCNL,
+  codice organizzazione F2 nel pagoPA trimestrale.
+
+## Da verificare prima dell'uso reale
 - Casi non coperti dall'originale: conviventi (vitto/alloggio), scatti di
   anzianità, permessi, maternità/infortunio, liquidazione fine rapporto.
