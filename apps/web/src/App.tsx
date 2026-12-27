@@ -243,6 +243,12 @@ export default function App() {
         )}
       </section>
 
+      <footer className="no-print">
+        Powered by{' '}
+        <a href="https://github.com/appificium" target="_blank" rel="noreferrer">Appificium</a>
+        {' '}· <a href="https://github.com/appificium/cedolini-colf" target="_blank" rel="noreferrer">Codice sorgente (MIT)</a>
+      </footer>
+
       {signingRole && selected && (
         <SignaturePad
           role={signingRole}
