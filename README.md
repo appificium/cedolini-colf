@@ -120,5 +120,5 @@ con repo, database e cedolini finalizzati immutabili.
 
 ## Licenza
 
-[GNU AGPL-3.0](LICENSE). Se lo offri come servizio ad altri, devi rendere
-disponibile il codice sorgente delle tue modifiche.
+[MIT](LICENSE): puoi usarlo, modificarlo e ridistribuirlo liberamente,
+anche per fini commerciali, mantenendo l'avviso di copyright.
