@@ -23,7 +23,7 @@ Topologia: reverse proxy esistente (Caddy con basic auth e HTTPS) →
    header di sicurezza (esempio nel README). Backup del Caddyfile,
    `caddy validate`, reload.
 6. Verifica da fuori: HTTPS risponde 401 senza credenziali, login ok,
-   creazione di una lavoratrice di prova.
+   creazione di un lavoratore di prova.
 7. Backup: cron giornaliero `scripts/backup.sh` (rotazione 14 giorni).
    I dump contengono dati personali: restano sulla macchina, valutare una
    copia cifrata fuori sede.

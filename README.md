@@ -23,7 +23,7 @@ Stack: React + Fastify + Postgres, deploy con Docker Compose.
 
 ## Funzionalità
 
-- Più datori di lavoro e più lavoratrici, contratti versionati nel tempo
+- Più datori di lavoro e più lavoratori domestici, contratti versionati nel tempo
   (livello CCNL A–DS, paga oraria, ore settimanali, tempo determinato/
   indeterminato, regime CUAF, tredicesima mensilizzata o accantonata)
 - Calcolo mensile in centesimi interi: ore ordinarie, ferie, festività

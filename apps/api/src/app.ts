@@ -272,7 +272,7 @@ export function buildApp(db: Queryable, options: { staticDir?: string } = {}): F
     const id = idParam(req);
     const { rows: linked } = await db.query('SELECT count(*)::int AS n FROM workers WHERE employer_id = $1', [id]);
     if (linked[0].n > 0) {
-      const err = new Error('Impossibile eliminare: ci sono lavoratrici collegate a questo datore.');
+      const err = new Error('Impossibile eliminare: ci sono lavoratori collegati a questo datore.');
       (err as any).statusCode = 409;
       throw err;
     }
@@ -312,7 +312,7 @@ export function buildApp(db: Queryable, options: { staticDir?: string } = {}): F
       'UPDATE workers SET employer_id = $2, name = $3, tax_code = $4 WHERE id = $1 RETURNING *',
       [id, body.employerId, body.name, body.taxCode || null],
     );
-    if (!rows[0]) throw notFound('Lavoratrice');
+    if (!rows[0]) throw notFound('Lavoratore');
     return rows[0];
   });
 
@@ -322,13 +322,13 @@ export function buildApp(db: Queryable, options: { staticDir?: string } = {}): F
       'SELECT count(*)::int AS n FROM payroll_periods WHERE worker_id = $1', [id],
     );
     if (linked[0].n > 0) {
-      const err = new Error('Impossibile eliminare: ci sono cedolini registrati per questa lavoratrice.');
+      const err = new Error('Impossibile eliminare: ci sono cedolini registrati per questo lavoratore.');
       (err as any).statusCode = 409;
       throw err;
     }
     await db.query('DELETE FROM contracts WHERE worker_id = $1', [id]);
     const { rows } = await db.query('DELETE FROM workers WHERE id = $1 RETURNING id', [id]);
-    if (!rows[0]) throw notFound('Lavoratrice');
+    if (!rows[0]) throw notFound('Lavoratore');
     return reply.status(204).send();
   });
 
@@ -352,7 +352,7 @@ export function buildApp(db: Queryable, options: { staticDir?: string } = {}): F
     const id = idParam(req);
     const body = parse(contractSchema, req.body);
     const { rows: wk } = await db.query('SELECT id FROM workers WHERE id = $1', [id]);
-    if (!wk[0]) throw notFound('Lavoratrice');
+    if (!wk[0]) throw notFound('Lavoratore');
     const { rows: dup } = await db.query(
       'SELECT id FROM contracts WHERE worker_id = $1 AND effective_from = $2', [id, body.effectiveFrom]);
     if (dup[0]) throw conflict(`Esistono già termini contrattuali validi dal ${body.effectiveFrom}: usa una data diversa per la nuova versione.`);
@@ -561,7 +561,7 @@ export function buildApp(db: Queryable, options: { staticDir?: string } = {}): F
   });
 
   /**
-   * Import effettivo del backup HTML: crea datore, lavoratrici, contratti e
+   * Import effettivo del backup HTML: crea datore, lavoratori, contratti e
    * cedolini già finalizzati (sono storia), firme incluse.
    */
   app.post('/api/import/legacy', async (req, reply) => {
@@ -576,7 +576,7 @@ export function buildApp(db: Queryable, options: { staticDir?: string } = {}): F
        WHERE e.name = $1 AND w.name = ANY($2) LIMIT 1`,
       [backup.datore || 'Datore di lavoro', backup.workers.map((w) => w.name)]);
     if (dupImport[0]) {
-      throw conflict('Questo backup sembra già importato (datore e lavoratrice già presenti): importazione annullata per non duplicare i cedolini.');
+      throw conflict('Questo backup sembra già importato (datore e lavoratore già presenti): importazione annullata per non duplicare i cedolini.');
     }
     const { rows: employerRows } = await db.query(
       'INSERT INTO employers (name) VALUES ($1) RETURNING *',

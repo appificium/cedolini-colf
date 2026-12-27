@@ -89,7 +89,7 @@ export default function App() {
       <header className="no-print">
         <h1>Cedolini colf</h1>
         <label>
-          Lavoratrice
+          Lavoratore domestico
           <select value={workerId} onChange={(e) => setWorkerId(e.target.value)}>
             {workers.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
           </select>
@@ -200,7 +200,7 @@ export default function App() {
 
       <section className="card no-print">
         <h2>Backup e import</h2>
-        <p>Scarica un backup JSON completo (datori, lavoratrici, contratti, cedolini, firme e pagamenti)
+        <p>Scarica un backup JSON completo (datori, lavoratori domestici, contratti, cedolini, firme e pagamenti)
           oppure carica il JSON esportato dalla vecchia app HTML: prima vedi il confronto dei ricalcoli, poi confermi.</p>
         <div className="actions">
           <a className="button-link primary" href="/api/export" download>Esporta backup JSON</a>
@@ -217,7 +217,7 @@ export default function App() {
         {importReport && (
           <>
             <div className="table-wrap"><table>
-              <thead><tr><th>Lavoratrice</th><th>Mese</th><th>Netto ricalcolato</th><th>Diff. netto</th><th>Diff. contributi</th></tr></thead>
+              <thead><tr><th>Lavoratore</th><th>Mese</th><th>Netto ricalcolato</th><th>Diff. netto</th><th>Diff. contributi</th></tr></thead>
               <tbody>
                 {importReport.rows.map((r: any, i: number) => (
                   <tr key={i}>
@@ -444,7 +444,7 @@ function Setup(props: {
         </div>
       </div>
 
-      <h3>Lavoratrici</h3>
+      <h3>Lavoratori domestici</h3>
       {props.workers.map((w) => {
         const draft = editWorker[w.id] ?? { employerId: w.employer_id, name: w.name, taxCode: w.tax_code ?? '' };
         const setDraft = (patch: Partial<typeof draft>) =>
@@ -465,7 +465,7 @@ function Setup(props: {
                 props.onDone();
               })}>Salva</button>
               <button className="danger" onClick={() => {
-                if (window.confirm(`Eliminare la lavoratrice ${w.name}?`)) {
+                if (window.confirm(`Eliminare il lavoratore ${w.name}?`)) {
                   props.run(async () => { await api.deleteWorker(w.id); props.onDone(); });
                 }
               }}>Elimina</button>
@@ -474,7 +474,7 @@ function Setup(props: {
         );
       })}
       <div className="grid manage-row">
-        <label>Nuova lavoratrice<input value={workerName} onChange={(e) => setWorkerName(e.target.value)} /></label>
+        <label>Nuovo lavoratore<input value={workerName} onChange={(e) => setWorkerName(e.target.value)} /></label>
         <label>Codice fiscale<input value={workerCf} onChange={(e) => setWorkerCf(e.target.value)} /></label>
         <label>Datore
           <select value={employerId} onChange={(e) => setEmployerId(e.target.value)}>
@@ -487,7 +487,7 @@ function Setup(props: {
             await api.createWorker(employerId, workerName.trim(), workerCf.trim() || undefined);
             setWorkerName(''); setWorkerCf('');
             props.onDone();
-          })}>Aggiungi lavoratrice</button>
+          })}>Aggiungi lavoratore</button>
         </div>
       </div>
 
