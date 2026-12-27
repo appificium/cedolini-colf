@@ -36,6 +36,7 @@ export default function App() {
 
   const run = async (fn: () => Promise<void>) => {
     setError('');
+    setNotice('');
     try { await fn(); } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
   };
 

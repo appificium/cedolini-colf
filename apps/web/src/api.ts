@@ -35,7 +35,9 @@ export interface Signature { role: 'datore' | 'lavoratore'; data_url: string; si
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, {
-    headers: { 'content-type': 'application/json' },
+    // Content-Type solo con body: Fastify rifiuta DELETE/GET con
+    // application/json e corpo vuoto.
+    headers: init?.body ? { 'content-type': 'application/json' } : undefined,
     ...init,
   });
   if (res.status === 204) return undefined as T;
