@@ -17,3 +17,4 @@ const staticDir = process.env.WEB_DIST ?? path.resolve(here, '../../web/dist');
 const app = buildApp(pool, { staticDir });
 const port = Number(process.env.PORT ?? 3000);
 await app.listen({ port, host: '0.0.0.0' });
+console.log(`Cedolini colf in ascolto sulla porta ${port}`);
