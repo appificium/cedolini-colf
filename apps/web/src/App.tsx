@@ -87,7 +87,10 @@ export default function App() {
   return (
     <main>
       <header className="no-print">
-        <h1>Cedolini colf</h1>
+        <div>
+          <h1>Cedolini colf</h1>
+          <p className="subtitle">Cedolini per il lavoro domestico, a casa tua</p>
+        </div>
         <label>
           Lavoratore domestico
           <select value={workerId} onChange={(e) => setWorkerId(e.target.value)}>
@@ -151,7 +154,7 @@ export default function App() {
                 {periods.map((p) => (
                   <tr key={p.id} className={selected?.id === p.id ? 'selected' : ''}>
                     <td>{monthLabel(p.month)}{p.revision > 1 ? ` (rev. ${p.revision})` : ''}</td>
-                    <td>{p.status === 'draft' ? 'bozza' : p.status === 'finalized' ? 'finalizzato' : 'pagato'}</td>
+                    <td><span className={`badge badge-${p.status}`}>{p.status === 'draft' ? 'bozza' : p.status === 'finalized' ? 'finalizzato' : 'pagato'}</span></td>
                     <td>{eur(p.gross_cents)}</td><td>{eur(p.net_cents)}</td>
                     <td>{eur(p.total_contributions_cents)}</td>
                     <td><button onClick={() => setSelected(p)}>Apri cedolino</button></td>
