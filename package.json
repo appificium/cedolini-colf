@@ -14,5 +14,10 @@
   },
   "engines": {
     "node": ">=22"
+  },
+  "license": "AGPL-3.0-only",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/appificium/cedolini-colf.git"
   }
 }

@@ -1,7 +1,7 @@
 /**
  * Motore di calcolo cedolini lavoro domestico.
  *
- * Estratto dall'app HTML single-file di Dario (v4.1, normativa 2026) con due
+ * Estratto dall'app HTML single-file originale (v4.1, normativa 2026) con due
  * differenze deliberate:
  *  - gli importi sono in centesimi interi e ogni voce è arrotondata al
  *    centesimo, invece dei float con arrotondamento parziale dell'originale;

@@ -1,8 +1,9 @@
 # Architettura — Cedolini colf
 
-Scelta di Dario (27 dic 2026): **React + Fastify + Postgres sulla VPS Hostinger**,
-dietro Caddy con basic auth, come FabaTools. Repo privata su GitHub `appificium`
-in attesa di approvazione esplicita; eventuale pubblicazione open source in seguito.
+**React + Fastify + Postgres in Docker sulla propria macchina/VPS**,
+dietro Caddy (o altro reverse proxy) con basic auth e HTTPS. Progetto
+self-hosted per una famiglia: i dati personali restano sulla macchina di
+chi lo installa, nessun servizio cloud coinvolto.
 
 ## Principi
 
@@ -13,8 +14,8 @@ in attesa di approvazione esplicita; eventuale pubblicazione open source in segu
 - Importi in centesimi interi, ore come numeric. Niente float per i soldi.
 - Un cedolino finalizzato è immutabile: le correzioni creano una revisione,
   con snapshot del calcolo, versione del motore e anno normativo.
-- Dati personali (codici fiscali, firme) solo sulla VPS: DB mai esposto,
-  backup giornaliero cifrato, nessun dato reale nei seed o nei test.
+- Dati personali (codici fiscali, firme) solo sulla propria macchina:
+  DB mai esposto, nessun dato reale nei seed o nei test.
 
 ## Fasi
 

@@ -1,5 +1,7 @@
-# Deploy VPS: Caddy (già presente, rete esterna condivisa) fa da reverse
-# proxy con basic auth verso il servizio api; Postgres non è mai esposto.
+# Deploy: un reverse proxy con autenticazione (es. Caddy basic auth, già
+# presente su una rete Docker condivisa) inoltra al servizio api.
+# L'app non ha login proprio: non esporre la porta 3000 su internet.
+# Postgres non è mai esposto.
 services:
   db:
     container_name: cedolini_db
@@ -37,4 +39,4 @@ volumes:
 networks:
   caddy:
     external: true
-    name: shared-network
+    name: ${PROXY_NETWORK:-shared-network}
