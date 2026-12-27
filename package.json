@@ -1,0 +1,18 @@
+{
+  "name": "cedolini-colf",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Gestione cedolini lavoro domestico (colf/badanti): React + Fastify + Postgres, self-hosted",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "test": "node --test \"packages/payroll/test/*.test.ts\" \"apps/api/test/*.test.ts\"",
+    "typecheck": "tsc --noEmit -p packages/payroll"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
