@@ -54,7 +54,7 @@ test('fasce INPS: soglie retribuzione effettiva e 25 ore settimanali', () => {
   // 12,00 €/h → 13,00 effettivi → terza fascia
   assert.equal(inpsRates({ ...terms, hourlyWageCents: 1200 }, NORMATIVE_2026).employeeCentsPerHour, 59);
   // Da 25 ore settimanali aliquota fissa, indipendente dalla paga
-  const full = inpsRates({ ...terms, weeklyHours: 25, hourlyWageCents: 1200 }, NORMATIVE_2026);
+  const full = inpsRates({ ...terms, weeklyHours: 24.5, hourlyWageCents: 1200 }, NORMATIVE_2026);
   assert.equal(full.employeeCentsPerHour, 31);
   assert.equal(full.totalCentsPerHour, 124);
   // Determinato + senza CUAF: 1 centesimo in più che con CUAF (Circ. INPS 9/2026)

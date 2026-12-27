@@ -5,7 +5,9 @@ import {
   type Period, type Signature, type Worker,
 } from './api';
 
-const currentMonth = () => new Date().toISOString().slice(0, 7);
+const localIso = (d = new Date()) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const currentMonth = () => localIso().slice(0, 7);
 const emptyInput = (): MonthInput => ({
   month: currentMonth(), hoursWorked: 0, hoursVacation: 0, hoursHolidayOff: 0,
   hoursHolidayWorked: 0, hoursSickFirst3Days: 0, hoursSickFrom4thDay: 0,
@@ -44,7 +46,8 @@ export default function App() {
     const [emps, works] = await Promise.all([api.employers(), api.workers()]);
     setEmployers(emps);
     setWorkers(works);
-    if (works.length && !workerId) setWorkerId(works[0].id);
+    if (works.length && !works.some((w) => w.id === workerId)) setWorkerId(works[0].id);
+    if (!works.length) setWorkerId('');
   }, [workerId]);
 
   useEffect(() => { run(reload); }, [reload]);
@@ -57,6 +60,7 @@ export default function App() {
       setPeriods(ps);
       setSelected(null);
       setPreview(null);
+      setContributions(null);
     });
   }, [workerId]);
 
@@ -65,15 +69,19 @@ export default function App() {
     run(async () => setSignatures(await api.signatures(selected.id)));
   }, [selected]);
 
+  const updateInput = (patch: Partial<MonthInput>) => {
+    setInput({ ...input, ...patch });
+    setPreview(null);
+  };
   const num = (key: keyof MonthInput) => ({
     value: (input[key] as number) || '',
     onChange: (e: React.ChangeEvent<HTMLInputElement>) =>
-      setInput({ ...input, [key]: Number(e.target.value) || 0 }),
+      updateInput({ [key]: Number(e.target.value.replace(',', '.')) || 0 }),
   });
   const euros = (key: 'bonusCents' | 'advancesCents') => ({
     value: input[key] ? input[key] / 100 : '',
     onChange: (e: React.ChangeEvent<HTMLInputElement>) =>
-      setInput({ ...input, [key]: Math.round((Number(e.target.value) || 0) * 100) }),
+      updateInput({ [key]: Math.round((Number(e.target.value.replace(',', '.')) || 0) * 100) }),
   });
 
   return (
@@ -93,7 +101,14 @@ export default function App() {
 
       <Setup
         employers={employers} workers={workers} worker={worker} contract={contract}
-        onDone={() => run(async () => { await reload(); setNotice('Salvato.'); })}
+        onDone={() => run(async () => {
+          await reload();
+          if (workerId) {
+            const [cs, ps] = await Promise.all([api.contracts(workerId), api.periods(workerId)]);
+            setContracts(cs); setPeriods(ps);
+          }
+          setNotice('Salvato.');
+        })}
         run={run}
       />
 
@@ -103,7 +118,7 @@ export default function App() {
             <h2>1. Mese corrente</h2>
             <div className="grid">
               <label>Mese<input type="month" value={input.month}
-                onChange={(e) => setInput({ ...input, month: e.target.value })} /></label>
+                onChange={(e) => updateInput({ month: e.target.value })} /></label>
               <label>Ore lavorate<input type="number" step="0.5" min="0" {...num('hoursWorked')} /></label>
               <label>Ore ferie<input type="number" step="0.5" min="0" {...num('hoursVacation')} /></label>
               <label>Festività godute (h)<input type="number" step="0.5" min="0" {...num('hoursHolidayOff')} /></label>
@@ -148,8 +163,8 @@ export default function App() {
             <div className="actions">
               <label>Trimestre contributi (MAV)
                 <input type="number" value={quarter.year} style={{ width: 80 }}
-                  onChange={(e) => setQuarter({ ...quarter, year: Number(e.target.value) })} />
-                <select value={quarter.q} onChange={(e) => setQuarter({ ...quarter, q: Number(e.target.value) })}>
+                  onChange={(e) => { setQuarter({ ...quarter, year: Number(e.target.value) }); setContributions(null); }} />
+                <select value={quarter.q} onChange={(e) => { setQuarter({ ...quarter, q: Number(e.target.value) }); setContributions(null); }}>
                   {[1, 2, 3, 4].map((q) => <option key={q} value={q}>Q{q}</option>)}
                 </select>
               </label>
@@ -165,7 +180,7 @@ export default function App() {
 
       {selected && worker && (
         <Slip
-          period={selected} worker={worker} employer={employer} contract={contract}
+          period={selected} worker={worker} employer={employer} contract={contracts.find((c) => c.id === selected.contract_id) ?? contract}
           signatures={signatures}
           onSign={setSigningRole}
           onFinalize={() => run(async () => {
@@ -175,7 +190,7 @@ export default function App() {
             setNotice('Cedolino finalizzato: da ora è immutabile.');
           })}
           onPay={() => run(async () => {
-            await api.pay(selected.id, new Date().toISOString().slice(0, 10), selected.net_cents, 'bonifico');
+            await api.pay(selected.id, localIso(), selected.net_cents, 'bonifico');
             setSelected({ ...selected, status: 'paid' });
             setPeriods(await api.periods(workerId));
             setNotice('Pagamento registrato.');
@@ -321,6 +336,7 @@ function SignaturePad(props: {
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const drawing = useRef(false);
+  const [drawn, setDrawn] = useState(false);
   const pos = (e: React.PointerEvent) => {
     const rect = canvasRef.current!.getBoundingClientRect();
     return {
@@ -343,7 +359,7 @@ function SignaturePad(props: {
           onPointerMove={(e) => {
             if (!drawing.current) return;
             const ctx = canvasRef.current!.getContext('2d')!;
-            const p = pos(e); ctx.lineTo(p.x, p.y); ctx.stroke();
+            const p = pos(e); ctx.lineTo(p.x, p.y); ctx.stroke(); setDrawn(true);
           }}
           onPointerUp={() => { drawing.current = false; }}
           onPointerLeave={() => { drawing.current = false; }}
@@ -352,9 +368,10 @@ function SignaturePad(props: {
           <button onClick={() => {
             const c = canvasRef.current!;
             c.getContext('2d')!.clearRect(0, 0, c.width, c.height);
+            setDrawn(false);
           }}>Cancella</button>
           <button onClick={props.onCancel}>Annulla</button>
-          <button className="primary" onClick={() => props.onConfirm(canvasRef.current!.toDataURL('image/png'))}>
+          <button className="primary" disabled={!drawn} onClick={() => props.onConfirm(canvasRef.current!.toDataURL('image/png'))}>
             Conferma firma
           </button>
         </div>
@@ -375,8 +392,8 @@ function Setup(props: {
   const [editEmployer, setEditEmployer] = useState<Record<string, { name: string; taxCode: string }>>({});
   const [editWorker, setEditWorker] = useState<Record<string, { employerId: string; name: string; taxCode: string }>>({});
   const [form, setForm] = useState({
-    effectiveFrom: new Date().toISOString().slice(0, 10),
-    startDate: new Date().toISOString().slice(0, 10),
+    effectiveFrom: localIso(),
+    startDate: localIso(),
     livello: 'B', wageEuros: 8, weeklyHours: 5,
     tipoContratto: 'indeterminato', cuaf: 'con_cuaf', tredicesima: 'mensilizzata',
   });
@@ -403,6 +420,7 @@ function Setup(props: {
             <div className="actions inline-actions">
               <button disabled={!draft.name.trim()} onClick={() => props.run(async () => {
                 await api.updateEmployer(e.id, draft.name.trim(), draft.taxCode.trim() || null);
+                setEditEmployer(Object.fromEntries(Object.entries(editEmployer).filter(([k]) => k !== e.id)));
                 props.onDone();
               })}>Salva</button>
               <button className="danger" onClick={() => {
@@ -443,6 +461,7 @@ function Setup(props: {
             <div className="actions inline-actions">
               <button disabled={!draft.name.trim()} onClick={() => props.run(async () => {
                 await api.updateWorker(w.id, draft.employerId, draft.name.trim(), draft.taxCode.trim() || null);
+                setEditWorker(Object.fromEntries(Object.entries(editWorker).filter(([k]) => k !== w.id)));
                 props.onDone();
               })}>Salva</button>
               <button className="danger" onClick={() => {

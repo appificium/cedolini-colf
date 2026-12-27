@@ -21,7 +21,7 @@ export interface PayrollResult {
   warnings: string[];
 }
 export interface Period {
-  id: string; worker_id: string; month: string; revision: number;
+  id: string; worker_id: string; contract_id: string; month: string; revision: number;
   status: 'draft' | 'finalized' | 'paid';
   input: MonthInput; calculation: PayrollResult;
   gross_cents: number; net_cents: number; total_contributions_cents: number;

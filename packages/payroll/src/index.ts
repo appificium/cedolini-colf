@@ -176,7 +176,7 @@ function assertNonNegative(name: string, value: number): void {
 
 /** Giorni di calendario del mese in cui il contratto è in vigore. */
 export function activeCalendarDaysInMonth(month: string, startDate?: string | null, endDate?: string | null): number {
-  const match = /^(\d{4})-(\d{2})$/.exec(month);
+  const match = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(month);
   if (!match) throw new Error(`Mese non valido (atteso YYYY-MM): ${month}`);
   const year = Number(match[1]);
   const monthIndex = Number(match[2]) - 1;
@@ -206,7 +206,7 @@ export function inpsRates(terms: ContractTerms, normative: NormativeYear): InpsR
   // Retribuzione oraria effettiva comprensiva del rateo di tredicesima (+1/12).
   const effectiveWageCents = terms.hourlyWageCents + terms.hourlyWageCents / 12;
   const bracket =
-    terms.weeklyHours >= 25
+    terms.weeklyHours > 24
       ? normative.inpsFrom25h
       : normative.inpsBracketsUpTo24h.find(
           (b) => b.maxEffectiveWageCents === null || effectiveWageCents <= b.maxEffectiveWageCents,

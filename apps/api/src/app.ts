@@ -21,7 +21,7 @@ import {
 export const ENGINE_VERSION = 'payroll-0.1.0';
 
 const monthInputSchema = z.object({
-  month: z.string().regex(/^\d{4}-\d{2}$/),
+  month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'mese non valido'),
   hoursWorked: z.number().min(0),
   hoursVacation: z.number().min(0).default(0),
   hoursHolidayOff: z.number().min(0).default(0),
@@ -32,13 +32,18 @@ const monthInputSchema = z.object({
   advancesCents: z.number().int().min(0).default(0),
 });
 
+const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((d) => {
+  const parsed = new Date(`${d}T00:00:00Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === d;
+}, 'data non valida');
+
 const contractSchema = z.object({
-  effectiveFrom: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
-  endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+  effectiveFrom: isoDate,
+  startDate: isoDate.nullable().optional(),
+  endDate: isoDate.nullable().optional(),
   livello: z.enum(['A', 'AS', 'B', 'BS', 'C', 'CS', 'D', 'DS']),
-  hourlyWageCents: z.number().int().min(0),
-  weeklyHours: z.number().min(0),
+  hourlyWageCents: z.number().int().positive(),
+  weeklyHours: z.number().positive().max(60),
   tipoContratto: z.enum(['indeterminato', 'determinato']),
   cuaf: z.enum(['con_cuaf', 'senza_cuaf']),
   tredicesima: z.enum(['accantonata', 'mensilizzata']),
@@ -52,6 +57,23 @@ function parse<T>(schema: z.ZodType<T>, body: unknown): T {
     throw err;
   }
   return result.data;
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+function idParam(req: { params: unknown }): string {
+  const { id } = req.params as { id: string };
+  if (!UUID_RE.test(id)) {
+    const err = new Error('Identificativo non valido');
+    (err as any).statusCode = 400;
+    throw err;
+  }
+  return id;
+}
+
+function conflict(message: string): Error {
+  const err = new Error(message);
+  (err as any).statusCode = 409;
+  return err;
 }
 
 function notFound(what: string): Error {
@@ -208,8 +230,16 @@ export function buildApp(db: Queryable, options: { staticDir?: string } = {}): F
   }
 
   app.setErrorHandler((err: Error, _req, reply) => {
+    const code = (err as any).code;
+    if (code === '23505') return reply.status(409).send({ error: 'Record duplicato: esiste già un elemento con gli stessi dati chiave.' });
+    if (code === '23503') return reply.status(409).send({ error: 'Riferimento non valido: elemento collegato inesistente.' });
+    if (code === '22P02') return reply.status(400).send({ error: 'Valore non valido.' });
     const status = (err as any).statusCode ?? 500;
-    reply.status(status).send({ error: err.message });
+    if (status >= 500) {
+      console.error(err);
+      return reply.status(500).send({ error: 'Errore interno: riprova o controlla i log del server.' });
+    }
+    return reply.status(status).send({ error: err.message });
   });
 
   app.get('/health', async () => ({ status: 'ok', service: 'cedolini-colf-api' }));
@@ -225,7 +255,7 @@ export function buildApp(db: Queryable, options: { staticDir?: string } = {}): F
   });
 
   app.patch('/api/employers/:id', async (req) => {
-    const { id } = req.params as { id: string };
+    const id = idParam(req);
     const body = parse(
       z.object({ name: z.string().trim().min(1), taxCode: z.string().trim().nullable().optional() }),
       req.body,
@@ -239,7 +269,7 @@ export function buildApp(db: Queryable, options: { staticDir?: string } = {}): F
   });
 
   app.delete('/api/employers/:id', async (req, reply) => {
-    const { id } = req.params as { id: string };
+    const id = idParam(req);
     const { rows: linked } = await db.query('SELECT count(*)::int AS n FROM workers WHERE employer_id = $1', [id]);
     if (linked[0].n > 0) {
       const err = new Error('Impossibile eliminare: ci sono lavoratrici collegate a questo datore.');
@@ -257,6 +287,8 @@ export function buildApp(db: Queryable, options: { staticDir?: string } = {}): F
       z.object({ employerId: z.string().uuid(), name: z.string().min(1), taxCode: z.string().optional() }),
       req.body,
     );
+    const { rows: emp } = await db.query('SELECT id FROM employers WHERE id = $1', [body.employerId]);
+    if (!emp[0]) throw notFound('Datore');
     const { rows } = await db.query(
       'INSERT INTO workers (employer_id, name, tax_code) VALUES ($1, $2, $3) RETURNING *',
       [body.employerId, body.name, body.taxCode ?? null],
@@ -265,7 +297,7 @@ export function buildApp(db: Queryable, options: { staticDir?: string } = {}): F
   });
 
   app.patch('/api/workers/:id', async (req) => {
-    const { id } = req.params as { id: string };
+    const id = idParam(req);
     const body = parse(
       z.object({
         employerId: z.string().uuid(),
@@ -274,6 +306,8 @@ export function buildApp(db: Queryable, options: { staticDir?: string } = {}): F
       }),
       req.body,
     );
+    const { rows: emp } = await db.query('SELECT id FROM employers WHERE id = $1', [body.employerId]);
+    if (!emp[0]) throw notFound('Datore');
     const { rows } = await db.query(
       'UPDATE workers SET employer_id = $2, name = $3, tax_code = $4 WHERE id = $1 RETURNING *',
       [id, body.employerId, body.name, body.taxCode || null],
@@ -283,7 +317,7 @@ export function buildApp(db: Queryable, options: { staticDir?: string } = {}): F
   });
 
   app.delete('/api/workers/:id', async (req, reply) => {
-    const { id } = req.params as { id: string };
+    const id = idParam(req);
     const { rows: linked } = await db.query(
       'SELECT count(*)::int AS n FROM payroll_periods WHERE worker_id = $1', [id],
     );
@@ -315,8 +349,13 @@ export function buildApp(db: Queryable, options: { staticDir?: string } = {}): F
   });
 
   app.post('/api/workers/:id/contracts', async (req, reply) => {
-    const { id } = req.params as { id: string };
+    const id = idParam(req);
     const body = parse(contractSchema, req.body);
+    const { rows: wk } = await db.query('SELECT id FROM workers WHERE id = $1', [id]);
+    if (!wk[0]) throw notFound('Lavoratrice');
+    const { rows: dup } = await db.query(
+      'SELECT id FROM contracts WHERE worker_id = $1 AND effective_from = $2', [id, body.effectiveFrom]);
+    if (dup[0]) throw conflict(`Esistono già termini contrattuali validi dal ${body.effectiveFrom}: usa una data diversa per la nuova versione.`);
     const { rows } = await db.query(
       `INSERT INTO contracts
          (worker_id, effective_from, start_date, end_date, livello, hourly_wage_cents,
@@ -332,7 +371,7 @@ export function buildApp(db: Queryable, options: { staticDir?: string } = {}): F
   });
 
   app.get('/api/workers/:id/contracts', async (req) => {
-    const { id } = req.params as { id: string };
+    const id = idParam(req);
     return (await db.query('SELECT * FROM contracts WHERE worker_id = $1 ORDER BY effective_from', [id])).rows;
   });
 
@@ -356,7 +395,7 @@ export function buildApp(db: Queryable, options: { staticDir?: string } = {}): F
   });
 
   app.get('/api/workers/:id/payroll', async (req) => {
-    const { id } = req.params as { id: string };
+    const id = idParam(req);
     return (
       await db.query(
         `SELECT DISTINCT ON (month) * FROM payroll_periods WHERE worker_id = $1
@@ -368,7 +407,15 @@ export function buildApp(db: Queryable, options: { staticDir?: string } = {}): F
 
   /** Finalizza: da qui il cedolino è immutabile, le correzioni sono revisioni. */
   app.post('/api/payroll/:id/finalize', async (req) => {
-    const { id } = req.params as { id: string };
+    const id = idParam(req);
+    const { rows: self } = await db.query('SELECT worker_id, month, revision FROM payroll_periods WHERE id = $1', [id]);
+    if (!self[0]) throw notFound('Cedolino');
+    const { rows: latest } = await db.query(
+      'SELECT max(revision)::int AS rev FROM payroll_periods WHERE worker_id = $1 AND month = $2',
+      [self[0].worker_id, self[0].month]);
+    if (latest[0].rev > self[0].revision) {
+      throw conflict('Esiste una revisione più recente di questo cedolino: finalizza quella.');
+    }
     const { rows } = await db.query(
       `UPDATE payroll_periods SET status = 'finalized', finalized_at = now(), updated_at = now()
        WHERE id = $1 AND status = 'draft' RETURNING *`,
@@ -389,10 +436,10 @@ export function buildApp(db: Queryable, options: { staticDir?: string } = {}): F
   });
 
   app.post('/api/payroll/:id/payments', async (req, reply) => {
-    const { id } = req.params as { id: string };
+    const id = idParam(req);
     const body = parse(
       z.object({
-        paidAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+        paidAt: isoDate,
         amountCents: z.number().int().positive(),
         method: z.string().optional(),
         note: z.string().optional(),
@@ -402,9 +449,18 @@ export function buildApp(db: Queryable, options: { staticDir?: string } = {}): F
     const { rows: period } = await db.query('SELECT * FROM payroll_periods WHERE id = $1', [id]);
     if (!period[0]) throw notFound('Cedolino');
     if (period[0].status === 'draft') {
-      const err = new Error('Finalizza il cedolino prima di registrare il pagamento');
-      (err as any).statusCode = 409;
-      throw err;
+      throw conflict('Finalizza il cedolino prima di registrare il pagamento');
+    }
+    if (period[0].status === 'paid') {
+      throw conflict('Cedolino già pagato per intero.');
+    }
+    if (period[0].net_cents <= 0) {
+      throw conflict('Netto non positivo: nessun pagamento da registrare.');
+    }
+    const { rows: already } = await db.query(
+      'SELECT COALESCE(SUM(amount_cents),0)::int AS total FROM payments WHERE payroll_period_id = $1', [id]);
+    if (already[0].total + body.amountCents > period[0].net_cents) {
+      throw conflict('Importo superiore al netto residuo da pagare.');
     }
     const { rows } = await db.query(
       `INSERT INTO payments (payroll_period_id, paid_at, amount_cents, method, note)
@@ -425,14 +481,14 @@ export function buildApp(db: Queryable, options: { staticDir?: string } = {}): F
   });
 
   app.get('/api/payroll/:id/signatures', async (req) => {
-    const { id } = req.params as { id: string };
+    const id = idParam(req);
     return (await db.query(
       'SELECT role, data_url, sha256, signed_at FROM signatures WHERE payroll_period_id = $1', [id],
     )).rows;
   });
 
   app.post('/api/payroll/:id/signatures', async (req, reply) => {
-    const { id } = req.params as { id: string };
+    const id = idParam(req);
     const body = parse(z.object({
       role: z.enum(['datore', 'lavoratore']),
       dataUrl: z.string().startsWith('data:image/png;base64,').max(2_000_000),
@@ -453,7 +509,7 @@ export function buildApp(db: Queryable, options: { staticDir?: string } = {}): F
 
   /** Totale contributi del trimestre (base per il versamento MAV INPS). */
   app.get('/api/workers/:id/contributions', async (req) => {
-    const { id } = req.params as { id: string };
+    const id = idParam(req);
     const query = parse(
       z.object({ year: z.coerce.number().int(), quarter: z.coerce.number().int().min(1).max(4) }),
       req.query,
@@ -465,11 +521,10 @@ export function buildApp(db: Queryable, options: { staticDir?: string } = {}): F
     const { rows } = await db.query(
       `SELECT month, total_contributions_cents, status FROM (
          SELECT DISTINCT ON (month) month, total_contributions_cents, status, revision
-         FROM payroll_periods WHERE worker_id = $1
+         FROM payroll_periods WHERE worker_id = $1 AND status IN ('finalized','paid')
          ORDER BY month, revision DESC
        ) latest
        WHERE month >= $2::date AND month < $3::date
-         AND status IN ('finalized','paid')
        ORDER BY month`,
       [id, from, to],
     );
@@ -511,6 +566,18 @@ export function buildApp(db: Queryable, options: { staticDir?: string } = {}): F
    */
   app.post('/api/import/legacy', async (req, reply) => {
     const backup = parseLegacyBackup((req.body as any)?.backup ?? req.body);
+    // Preflight: normativa presente per tutti gli anni, così l'import non si
+    // interrompe a metà lasciando dati parziali.
+    for (const year of new Set(backup.workers.flatMap((w) => w.records.map((r) => Number(r.mese.slice(0, 4)))))) {
+      await normativeForYear(db, year);
+    }
+    const { rows: dupImport } = await db.query(
+      `SELECT w.id FROM workers w JOIN employers e ON e.id = w.employer_id
+       WHERE e.name = $1 AND w.name = ANY($2) LIMIT 1`,
+      [backup.datore || 'Datore di lavoro', backup.workers.map((w) => w.name)]);
+    if (dupImport[0]) {
+      throw conflict('Questo backup sembra già importato (datore e lavoratrice già presenti): importazione annullata per non duplicare i cedolini.');
+    }
     const { rows: employerRows } = await db.query(
       'INSERT INTO employers (name) VALUES ($1) RETURNING *',
       [backup.datore || 'Datore di lavoro'],

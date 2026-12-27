@@ -98,8 +98,29 @@ test('flusso completo: anteprima, bozza, finalizzazione, pagamento, trimestre', 
     method: 'GET', url: `/api/workers/${worker.id}/contributions?year=2026&quarter=4`,
   });
   assert.equal(quarter.statusCode, 200, quarter.body);
-  // Ultima revisione del mese è la bozza di correzione: esclusa dal trimestre
-  assert.equal(quarter.json().totalContributionsCents, 0);
+  // La bozza di correzione non azzera il trimestre: conta l'ultima
+  // revisione finalizzata/pagata (15 h × 1,76 € = 26,40 €)
+  assert.equal(quarter.json().totalContributionsCents, 2640);
+
+  // Doppio pagamento e mese inesistente rifiutati
+  const repay = await app.inject({
+    method: 'POST', url: `/api/payroll/${period.id}/payments`,
+    payload: { paidAt: '2026-11-06', amountCents: 100 },
+  });
+  assert.equal(repay.statusCode, 409, repay.body);
+  const badMonth = await app.inject({
+    method: 'POST', url: '/api/payroll/preview',
+    payload: { workerId: worker.id, input: { month: '2026-13', hoursWorked: 1 } },
+  });
+  assert.equal(badMonth.statusCode, 400, badMonth.body);
+  const dupContract = await app.inject({
+    method: 'POST', url: `/api/workers/${worker.id}/contracts`,
+    payload: {
+      effectiveFrom: '2026-01-01', livello: 'B', hourlyWageCents: 900, weeklyHours: 5,
+      tipoContratto: 'indeterminato', cuaf: 'con_cuaf', tredicesima: 'mensilizzata',
+    },
+  });
+  assert.equal(dupContract.statusCode, 409, dupContract.body);
 });
 
 test('import backup HTML: anteprima con confronto e import finalizzato', async () => {
