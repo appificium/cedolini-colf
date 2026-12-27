@@ -21,7 +21,8 @@ in attesa di approvazione esplicita; eventuale pubblicazione open source in segu
 1. **Motore di calcolo + test di parità** ✅ (estratto dall'HTML v4.1)
 2. **API Fastify + schema Postgres + import backup HTML** ✅ (anteprima con
    confronto, import finalizzato, bozza/finalizzazione/pagamenti, trimestre MAV)
-3. Interfaccia React: lavoratrici, contratti, mese, firma, PDF, storico
+3. **Interfaccia React** ✅ (anagrafiche/contratti, mese con anteprima, storico,
+   cedolino stampabile/PDF da browser, firma su canvas salvata nel DB, import backup)
 4. Riepilogo trimestrale MAV INPS, pagamenti, riepilogo annuale per CU
 5. Deploy VPS (compose + Caddy basic auth) e backup automatico
 

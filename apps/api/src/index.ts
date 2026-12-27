@@ -13,6 +13,7 @@ const applied = await migrate(pool, migrationsDir);
 if (applied.length) console.log('Migrazioni applicate:', applied.join(', '));
 await seedNormative2026(pool);
 
-const app = buildApp(pool);
+const staticDir = process.env.WEB_DIST ?? path.resolve(here, '../../web/dist');
+const app = buildApp(pool, { staticDir });
 const port = Number(process.env.PORT ?? 3000);
 await app.listen({ port, host: '0.0.0.0' });

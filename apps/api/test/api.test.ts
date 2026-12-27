@@ -24,6 +24,7 @@ async function setup() {
     query: async (text, params) => pool.query(text, params),
   };
   await db.query(readFileSync(path.resolve(here, '../../../db/migrations/0001_init.sql'), 'utf8'));
+  await db.query(readFileSync(path.resolve(here, '../../../db/migrations/0002_signatures_data.sql'), 'utf8'));
   await seedNormative2026(db);
   return { app: buildApp(db), db };
 }
@@ -138,7 +139,7 @@ test('import backup HTML: anteprima con confronto e import finalizzato', async (
   });
   assert.equal(imported.statusCode, 201, imported.body);
   assert.equal(imported.json().periods, 1);
-  assert.equal(imported.json().signaturesSkipped, 1);
+  assert.equal(imported.json().signaturesImported, 1);
 
   const workers = (await app.inject({ method: 'GET', url: '/api/workers' })).json();
   const periods = (await app.inject({

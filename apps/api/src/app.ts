@@ -1,4 +1,7 @@
 import Fastify, { type FastifyInstance } from 'fastify';
+import fastifyStatic from '@fastify/static';
+import { createHash } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import { z } from 'zod';
 import {
   calculatePayroll,
@@ -193,8 +196,16 @@ async function replaceLines(db: Queryable, periodId: string, result: PayrollResu
   }
 }
 
-export function buildApp(db: Queryable): FastifyInstance {
-  const app = Fastify({ logger: false });
+export function buildApp(db: Queryable, options: { staticDir?: string } = {}): FastifyInstance {
+  const app = Fastify({ logger: false, bodyLimit: 10 * 1024 * 1024 });
+
+  if (options.staticDir && existsSync(options.staticDir)) {
+    app.register(fastifyStatic, { root: options.staticDir, wildcard: false });
+    app.setNotFoundHandler((req, reply) => {
+      if (req.url.startsWith('/api/')) return reply.status(404).send({ error: 'Non trovato' });
+      return reply.sendFile('index.html');
+    });
+  }
 
   app.setErrorHandler((err: Error, _req, reply) => {
     const status = (err as any).statusCode ?? 500;
@@ -336,6 +347,33 @@ export function buildApp(db: Queryable): FastifyInstance {
     return reply.status(201).send({ payment: rows[0], paidTotalCents: sums[0].total, netCents: period[0].net_cents });
   });
 
+  app.get('/api/payroll/:id/signatures', async (req) => {
+    const { id } = req.params as { id: string };
+    return (await db.query(
+      'SELECT role, data_url, sha256, signed_at FROM signatures WHERE payroll_period_id = $1', [id],
+    )).rows;
+  });
+
+  app.post('/api/payroll/:id/signatures', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const body = parse(z.object({
+      role: z.enum(['datore', 'lavoratore']),
+      dataUrl: z.string().startsWith('data:image/png;base64,').max(2_000_000),
+    }), req.body);
+    const { rows: period } = await db.query('SELECT id FROM payroll_periods WHERE id = $1', [id]);
+    if (!period[0]) throw notFound('Cedolino');
+    const sha256 = createHash('sha256').update(body.dataUrl).digest('hex');
+    const { rows } = await db.query(
+      `INSERT INTO signatures (payroll_period_id, role, data_url, sha256)
+       VALUES ($1,$2,$3,$4)
+       ON CONFLICT (payroll_period_id, role)
+       DO UPDATE SET data_url = EXCLUDED.data_url, sha256 = EXCLUDED.sha256, signed_at = now()
+       RETURNING role, sha256, signed_at`,
+      [id, body.role, body.dataUrl, sha256],
+    );
+    return reply.status(201).send(rows[0]);
+  });
+
   /** Totale contributi del trimestre (base per il versamento MAV INPS). */
   app.get('/api/workers/:id/contributions', async (req) => {
     const { id } = req.params as { id: string };
@@ -392,8 +430,7 @@ export function buildApp(db: Queryable): FastifyInstance {
 
   /**
    * Import effettivo del backup HTML: crea datore, lavoratrici, contratti e
-   * cedolini già finalizzati (sono storia). Le firme base64 non vengono
-   * importate in questa fase: il conteggio è nel report, conserva il backup.
+   * cedolini già finalizzati (sono storia), firme incluse.
    */
   app.post('/api/import/legacy', async (req, reply) => {
     const backup = parseLegacyBackup((req.body as any)?.backup ?? req.body);
@@ -404,6 +441,7 @@ export function buildApp(db: Queryable): FastifyInstance {
     const employer = employerRows[0];
     let periods = 0;
     let signaturesSkipped = 0;
+    let signaturesImported = 0;
     for (const w of backup.workers) {
       const { rows: workerRows } = await db.query(
         'INSERT INTO workers (employer_id, name, tax_code) VALUES ($1,$2,$3) RETURNING *',
@@ -425,20 +463,34 @@ export function buildApp(db: Queryable): FastifyInstance {
         ],
       );
       for (const r of records) {
-        if (r.firmaDatore || r.firmaColf) signaturesSkipped += 1;
+        const legacySignatures: Array<['datore' | 'lavoratore', string | null | undefined]> = [
+          ['datore', r.firmaDatore], ['lavoratore', r.firmaColf],
+        ];
         const input = legacyMonthInput(r);
         const normative = await normativeForYear(db, Number(r.mese.slice(0, 4)));
         const context = await contextForMonth(db, worker.id, r.mese);
         const result = calculatePayroll(legacyTerms(w, r), input, normative, context);
-        await savePeriod(db, worker.id, contractRows[0].id, input, result, 'finalized');
+        const period = await savePeriod(db, worker.id, contractRows[0].id, input, result, 'finalized');
+        for (const [role, dataUrl] of legacySignatures) {
+          if (dataUrl?.startsWith('data:image/')) {
+            await db.query(
+              `INSERT INTO signatures (payroll_period_id, role, data_url, sha256)
+               VALUES ($1,$2,$3,$4) ON CONFLICT (payroll_period_id, role) DO NOTHING`,
+              [period.id, role, dataUrl, createHash('sha256').update(dataUrl).digest('hex')],
+            );
+            signaturesImported += 1;
+          } else if (dataUrl) {
+            signaturesSkipped += 1;
+          }
+        }
         periods += 1;
       }
     }
     await db.query(
       'INSERT INTO audit_log (entity, entity_id, action, detail) VALUES ($1,$2,$3,$4)',
-      ['employer', employer.id, 'legacy_import', JSON.stringify({ periods, signaturesSkipped })],
+      ['employer', employer.id, 'legacy_import', JSON.stringify({ periods, signaturesImported, signaturesSkipped })],
     );
-    return reply.status(201).send({ employer, workers: backup.workers.length, periods, signaturesSkipped });
+    return reply.status(201).send({ employer, workers: backup.workers.length, periods, signaturesImported, signaturesSkipped });
   });
 
   return app;
