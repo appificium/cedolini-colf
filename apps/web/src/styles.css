@@ -173,3 +173,41 @@ footer a:hover { text-decoration: underline; }
   th, td { white-space: normal; }
   .summary > span { background: none; }
 }
+
+/* Prospetto paga in stile classico (come la versione HTML originale) */
+.slip-head {
+  display: flex; justify-content: space-between; align-items: start;
+  gap: 16px; flex-wrap: wrap; border-bottom: 2px solid var(--ink);
+  padding-bottom: 12px; margin-bottom: 16px;
+}
+.slip-head h2 { margin: 0; font-size: 21px; letter-spacing: 0.01em; }
+.slip-sub { margin: 4px 0 0; color: var(--muted); font-size: 13.5px; }
+.slip-month { display: grid; gap: 2px; text-align: right; font-size: 14px; }
+.slip-month span { color: var(--muted); }
+.slip-parties, .slip-boxes {
+  display: grid; gap: 14px; margin-bottom: 16px;
+}
+.slip-parties { grid-template-columns: 1fr 1.4fr; }
+.slip-boxes { grid-template-columns: repeat(3, 1fr); margin: 16px 0 0; }
+.slip-box {
+  border: 1.5px solid #b9c9e2; border-radius: 12px; padding: 12px 14px;
+  background: #fbfdff;
+}
+.slip-box h4 { margin: 0 0 6px; font-size: 13px; letter-spacing: 0.03em; }
+.slip-box p { margin: 0; font-size: 14.5px; }
+.slip-table th { text-transform: none; letter-spacing: 0; font-size: 13.5px; color: var(--ink); }
+.slip-table td:nth-child(n+2), .slip-table th:nth-child(n+2) { text-align: right; }
+.slip-table td { font-variant-numeric: tabular-nums; }
+tr.slip-totals td { font-weight: 700; border-top: 1.5px solid var(--ink); }
+tr.slip-net td {
+  font-weight: 800; font-size: 18px; border-top: 2.5px solid var(--ink);
+  border-bottom: none; padding-top: 14px;
+}
+@media (max-width: 640px) {
+  .slip-parties, .slip-boxes { grid-template-columns: 1fr; }
+  .slip-month { text-align: left; }
+}
+@media print {
+  .slip-box { background: none; border-color: #999; }
+  .slip-head { border-bottom-color: #000; }
+}

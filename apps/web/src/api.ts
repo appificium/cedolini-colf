@@ -12,12 +12,13 @@ export interface PayrollLine {
 export interface PayrollResult {
   month: string; normativeYear: number; lines: PayrollLine[]; paidHours: number;
   grossCents: number; employeeDeductionsCents: number; netCents: number;
-  inps: { employeeCents: number; employerCents: number };
+  inps: { employeeCents: number; employerCents: number; employeeCentsPerHour: number };
   cassaColf: { employeeCents: number; employerCents: number };
   totalContributionsCents: number;
   thirteenth: { accruedCents: number; paidInSlipCents: number };
   vacation: { accruedHours: number; takenHours: number; balanceHours: number };
   tfr: { monthCents: number; fundCents: number };
+  calendarDaysInForce: number;
   warnings: string[];
 }
 export interface Period {
@@ -25,6 +26,7 @@ export interface Period {
   status: 'draft' | 'finalized' | 'paid';
   input: MonthInput; calculation: PayrollResult;
   gross_cents: number; net_cents: number; total_contributions_cents: number;
+  finalized_at: string | null;
 }
 export interface MonthInput {
   month: string; hoursWorked: number; hoursVacation: number; hoursHolidayOff: number;
@@ -73,6 +75,7 @@ export const api = {
     post<{ period: Period; result: PayrollResult }>('/api/payroll', { workerId, input }),
   periods: (workerId: string) => request<Period[]>(`/api/workers/${workerId}/payroll`),
   finalize: (periodId: string) => post<Period>(`/api/payroll/${periodId}/finalize`, {}),
+  deletePeriod: (periodId: string) => del(`/api/payroll/${periodId}`),
   pay: (periodId: string, paidAt: string, amountCents: number, method: string) =>
     post(`/api/payroll/${periodId}/payments`, { paidAt, amountCents, method }),
   signatures: (periodId: string) => request<Signature[]>(`/api/payroll/${periodId}/signatures`),

@@ -113,6 +113,13 @@ test('flusso completo: anteprima, bozza, finalizzazione, pagamento, trimestre', 
     payload: { workerId: worker.id, input: { month: '2026-13', hoursWorked: 1 } },
   });
   assert.equal(badMonth.statusCode, 400, badMonth.body);
+  // Eliminazione: pagato bloccato, bozza eliminabile
+  const delPaid = await app.inject({ method: 'DELETE', url: `/api/payroll/${period.id}` });
+  assert.equal(delPaid.statusCode, 409, delPaid.body);
+  const delDraft = await app.inject({
+    method: 'DELETE', url: `/api/payroll/${correction.json().period.id}`,
+  });
+  assert.equal(delDraft.statusCode, 204, delDraft.body);
   const dupContract = await app.inject({
     method: 'POST', url: `/api/workers/${worker.id}/contracts`,
     payload: {

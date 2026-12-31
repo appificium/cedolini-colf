@@ -192,6 +192,15 @@ export default function App() {
             setPeriods(await api.periods(workerId));
             setNotice('Cedolino finalizzato: da ora è immutabile.');
           })}
+          onDelete={() => {
+            if (!window.confirm(`Eliminare il cedolino di ${monthLabel(selected.month)} (${selected.status === 'draft' ? 'bozza' : 'finalizzato'})? L'operazione non è reversibile.`)) return;
+            run(async () => {
+              await api.deletePeriod(selected.id);
+              setSelected(null);
+              setPeriods(await api.periods(workerId));
+              setNotice('Cedolino eliminato.');
+            });
+          }}
           onPay={() => run(async () => {
             await api.pay(selected.id, localIso(), selected.net_cents, 'bonifico');
             setSelected({ ...selected, status: 'paid' });
@@ -282,46 +291,121 @@ function Slip(props: {
   period: Period; worker: Worker; employer?: Employer; contract?: Contract;
   signatures: Signature[];
   onSign: (role: 'datore' | 'lavoratore') => void;
-  onFinalize: () => void; onPay: () => void;
+  onFinalize: () => void; onPay: () => void; onDelete: () => void;
 }) {
   const { period, worker, employer, contract, signatures } = props;
   const r = period.calculation;
   const sig = (role: string) => signatures.find((s) => s.role === role);
+  const wage = contract?.hourly_wage_cents ?? 0;
+  const year = r.normativeYear;
+  const fmtDate = (iso?: string | null) =>
+    iso ? new Date(`${iso.slice(0, 10)}T00:00:00`).toLocaleDateString('it-IT') : '—';
+  const labels: Record<string, string> = {
+    ordinarie: 'Ore Ordinarie Lavorate',
+    ferie: 'Ore Ferie Godute',
+    festivita_godute: 'Ore Festività Godute (100% CCNL Art. 16)',
+    festivita_lavorate: 'Ore Festività Lavorate (+60% CCNL Art. 16)',
+    malattia_50: 'Indennità Malattia primi 3 gg (50% CCNL Art. 26)',
+    malattia_100: 'Indennità Malattia dal 4° gg (100% CCNL Art. 26)',
+    tredicesima: contract?.tredicesima === 'mensilizzata'
+      ? 'Rateo 13esima Mensile (8,33%)' : 'Tredicesima mensilità',
+    bonus: 'Straordinari / Bonus',
+    inps_dipendente: `Trattenuta INPS c/dipendente (${eur(r.inps.employeeCentsPerHour)} €/h - Circ. 9/${year})`,
+    cassa_colf_dipendente: 'Trattenuta Cassa Colf c/dipendente (0,02 €/h - Cod. F2)',
+    acconti: 'Acconti / anticipi erogati',
+  };
+  const tariffa = (code: string): string => {
+    switch (code) {
+      case 'festivita_lavorate': return eur(Math.round(wage * 1.6));
+      case 'malattia_50': return eur(Math.round(wage / 2));
+      case 'inps_dipendente': return eur(r.inps.employeeCentsPerHour);
+      case 'cassa_colf_dipendente': return eur(2);
+      case 'tredicesima': case 'bonus': case 'acconti': return '€ -';
+      default: return eur(wage);
+    }
+  };
+  const totalCompetenze = r.lines.filter((l) => l.kind === 'competenza')
+    .reduce((sum, l) => sum + l.amountCents, 0);
+  const totalTrattenute = r.lines.filter((l) => l.kind === 'trattenuta')
+    .reduce((sum, l) => sum + l.amountCents, 0);
   return (
     <section className="card slip">
-      <h2>Prospetto paga — {monthLabel(period.month)}</h2>
-      <p>Datore di lavoro: <strong>{employer?.name ?? '—'}</strong>
-        {employer?.tax_code ? ` (C.F. ${employer.tax_code})` : ''}<br />
-        Collaboratore domestico: <strong>{worker.name}</strong>
-        {worker.tax_code ? ` (C.F. ${worker.tax_code})` : ''}<br />
-        {contract && <>Livello {contract.livello} · paga oraria {eur(contract.hourly_wage_cents)} ·
-          {' '}{contract.weekly_hours} h/settimana · {contract.tipo_contratto}</>}
-      </p>
-      <div className="table-wrap"><table>
-        <thead><tr><th>Voce</th><th>Ore</th><th>Competenze</th><th>Trattenute</th></tr></thead>
+      <div className="slip-head">
+        <div>
+          <h2>PROSPETTO PAGA COLLABORATORE FAMILIARE</h2>
+          <p className="slip-sub">CCNL Lavoro Domestico - Conforme all'Art. 38 (Parametri {year})</p>
+        </div>
+        <div className="slip-month">
+          <strong>Mese di Riferimento: {period.month.slice(0, 7)}</strong>
+          <span>Data rilascio: {fmtDate(period.finalized_at ?? localIso())}</span>
+        </div>
+      </div>
+      <div className="slip-parties">
+        <div className="slip-box">
+          <h4>DATORE DI LAVORO:</h4>
+          <p><strong>{employer?.name ?? '—'}</strong>
+            {employer?.tax_code && <><br />C.F. {employer.tax_code}</>}</p>
+        </div>
+        <div className="slip-box">
+          <h4>COLLABORATORE DOMESTICO:</h4>
+          <p><strong>{worker.name}</strong>
+            {worker.tax_code && <> - C.F. {worker.tax_code}</>}
+            {contract && <><br />Inquadramento: <strong>Livello {contract.livello}</strong>
+              {' '}| Paga oraria: {eur(contract.hourly_wage_cents)} €/h
+              <br />Data assunzione: {fmtDate(contract.start_date)}
+              {' '}({r.calendarDaysInForce} gg in forza nel mese)</>}
+          </p>
+        </div>
+      </div>
+      <div className="table-wrap"><table className="slip-table">
+        <thead><tr>
+          <th>Elemento / Voce Retributiva</th><th>Quantità</th><th>Tariffa Base</th>
+          <th>Competenze Lorde (€)</th><th>Trattenute (€)</th>
+        </tr></thead>
         <tbody>
           {r.lines.filter((l) => l.amountCents !== 0).map((l) => (
             <tr key={l.code}>
-              <td>{l.label}</td>
-              <td>{l.quantityHours ?? ''}</td>
-              <td>{l.kind === 'competenza' ? eur(l.amountCents) : ''}</td>
-              <td>{l.kind === 'trattenuta' ? eur(l.amountCents) : ''}</td>
+              <td>{labels[l.code] ?? l.label}</td>
+              <td>{l.quantityHours !== null ? `${l.quantityHours} h` : '-'}</td>
+              <td>{tariffa(l.code)}</td>
+              <td>{l.kind === 'competenza' ? eur(l.amountCents) : '-'}</td>
+              <td>{l.kind === 'trattenuta' ? eur(l.amountCents) : '-'}</td>
             </tr>
           ))}
-          <tr className="total"><td>Netto corrisposto</td><td></td><td colSpan={2}>{eur(r.netCents)}</td></tr>
+          <tr className="slip-totals">
+            <td colSpan={3}>TOTALE SPETTANZE E TRATTENUTE</td>
+            <td>{eur(totalCompetenze)}</td><td>{eur(totalTrattenute)}</td>
+          </tr>
+          <tr className="slip-net">
+            <td colSpan={4}>NETTO CORRISPOSTO AL LAVORATORE</td>
+            <td>{eur(r.netCents)}</td>
+          </tr>
         </tbody>
       </table></div>
-      <div className="summary">
-        <span>Ferie maturate {r.vacation.accruedHours.toFixed(2)} h · godute {r.vacation.takenHours} h ·
-          saldo <strong>{r.vacation.balanceHours.toFixed(2)} h</strong></span>
-        <span>TFR mese {eur(r.tfr.monthCents)} · fondo <strong>{eur(r.tfr.fundCents)}</strong></span>
-        <span>Oneri datore (INPS+Cas.Sa.Colf) {eur(r.inps.employerCents + r.cassaColf.employerCents)} ·
-          totale versamento <strong>{eur(r.totalContributionsCents)}</strong></span>
+      <div className="slip-boxes">
+        <div className="slip-box">
+          <h4>FERIE (ORE)</h4>
+          <p>Maturate nel mese: {r.vacation.accruedHours.toFixed(2)} h (1/12 CCNL)<br />
+            Godute nel mese: {r.vacation.takenHours.toFixed(2)} h<br />
+            <strong>Saldo residuo: {r.vacation.balanceHours.toFixed(2)} h</strong></p>
+        </div>
+        <div className="slip-box">
+          <h4>T.F.R. (ACCANTONAMENTO)</h4>
+          <p>Quota mese: {eur(r.tfr.monthCents)}<br />
+            <strong>Fondo TFR maturato: {eur(r.tfr.fundCents)}</strong><br />
+            (Ex art. 2120 c.c. /13,5)</p>
+        </div>
+        <div className="slip-box">
+          <h4>ONERI PREVIDENZIALI DEL MESE</h4>
+          <p>Tratt. c/dip. (INPS+CC): {eur(r.inps.employeeCents + r.cassaColf.employeeCents)}<br />
+            Carico datore (INPS+CC): {eur(r.inps.employerCents + r.cassaColf.employerCents)}<br />
+            (Totale MAV: {eur(r.totalContributionsCents)})</p>
+        </div>
       </div>
       <div className="signatures">
         {(['datore', 'lavoratore'] as const).map((role) => (
           <div key={role}>
-            <p>{role === 'datore' ? 'Firma datore di lavoro' : 'Firma per quietanza'}</p>
+            <p>{role === 'datore' ? 'Firma Datore di Lavoro' : 'Firma Ricevuta Collaboratore'}</p>
             {sig(role)
               ? <img src={sig(role)!.data_url} alt={`Firma ${role}`} />
               : <div className="sig-empty" />}
@@ -333,6 +417,7 @@ function Slip(props: {
         {period.status === 'draft' && <button className="primary" onClick={props.onFinalize}>Finalizza cedolino</button>}
         {period.status === 'finalized' && <button className="primary" onClick={props.onPay}>Registra pagamento netto</button>}
         <button onClick={() => window.print()}>Stampa / salva PDF</button>
+        {period.status !== 'paid' && <button className="danger" onClick={props.onDelete}>Elimina cedolino</button>}
       </div>
     </section>
   );

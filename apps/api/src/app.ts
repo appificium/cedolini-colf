@@ -435,6 +435,29 @@ export function buildApp(db: Queryable, options: { staticDir?: string } = {}): F
     return rows[0];
   });
 
+  /** Elimina un cedolino (bozza o finalizzato senza pagamenti). */
+  app.delete('/api/payroll/:id', async (req, reply) => {
+    const id = idParam(req);
+    const { rows: period } = await db.query('SELECT * FROM payroll_periods WHERE id = $1', [id]);
+    if (!period[0]) throw notFound('Cedolino');
+    if (period[0].status === 'paid') {
+      throw conflict('Cedolino già pagato: non può essere eliminato.');
+    }
+    const { rows: pays } = await db.query(
+      'SELECT count(*)::int AS n FROM payments WHERE payroll_period_id = $1', [id]);
+    if (pays[0].n > 0) {
+      throw conflict('Ci sono pagamenti registrati su questo cedolino: eliminazione bloccata.');
+    }
+    await db.query(
+      'INSERT INTO audit_log (entity, entity_id, action, detail) VALUES ($1,$2,$3,$4)',
+      ['payroll_period', id, 'deleted',
+       JSON.stringify({ month: period[0].month, revision: period[0].revision, status: period[0].status })],
+    );
+    await db.query('DELETE FROM signatures WHERE payroll_period_id = $1', [id]);
+    await db.query('DELETE FROM payroll_periods WHERE id = $1', [id]);
+    return reply.status(204).send();
+  });
+
   app.post('/api/payroll/:id/payments', async (req, reply) => {
     const id = idParam(req);
     const body = parse(
